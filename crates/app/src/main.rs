@@ -198,6 +198,15 @@ impl App {
         ui.set_pomo_round(tr.invoke_round(i32::from(p.round), i32::from(ROUNDS)));
     }
 
+    /// Quitting would silence something: an alarm that is on, a snoozed one, or a running timer or Pomodoro.
+    fn would_lose(&self) -> bool {
+        let running = |c: &Countdown| matches!(c, Countdown::Running(_));
+        self.settings.borrow().alarms.iter().any(|a| a.enabled)
+            || !self.snoozed.is_empty()
+            || running(&self.timer)
+            || running(&self.pomodoro_clock)
+    }
+
     // ---- the clock ----
 
     /// Called by the timer, and after every click so the screen and the tick rate follow at once.
@@ -507,7 +516,20 @@ fn tray_open() {
 
 fn tray_quit() {
     let _ = slint::invoke_from_event_loop(|| {
-        let _ = slint::quit_event_loop();
+        let (ui, lose) = {
+            let state = app();
+            let a = state.borrow();
+            (a.ui.upgrade(), a.would_lose())
+        };
+        match ui {
+            Some(ui) if lose => {
+                instance::raise(ui.window());
+                ui.set_quit_open(true);
+            }
+            _ => {
+                let _ = slint::quit_event_loop();
+            }
+        }
     });
 }
 
@@ -742,6 +764,9 @@ fn main() {
         a.tick();
     });
 
+    ui.on_quit_confirmed(|| {
+        let _ = slint::quit_event_loop();
+    });
     on!(ui, on_ring_stop, |a, ui| a.end_ring(&ui));
     on!(ui, on_ring_snooze, |a, ui| a.snooze(&ui));
 
@@ -858,6 +883,11 @@ fn main() {
         let (weak, settings) = (ui.as_weak(), settings.clone());
         move || {
             if let Some(ui) = weak.upgrade() {
+                // Without a tray this closes the app: ask first when that would silence something.
+                if !has_tray && app().borrow().would_lose() {
+                    ui.set_quit_open(true);
+                    return slint::CloseRequestResponse::KeepWindowShown;
+                }
                 save_size(&ui, &settings, persist);
             }
             if !has_tray {

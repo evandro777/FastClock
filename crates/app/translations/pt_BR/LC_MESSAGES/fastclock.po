@@ -247,6 +247,22 @@ msgctxt "AlarmDialog"
 msgid "Save"
 msgstr "Salvar"
 
+msgctxt "QuitDialog"
+msgid "Quit FastClock?"
+msgstr "Sair do FastClock?"
+
+msgctxt "QuitDialog"
+msgid "Alarms, timers and the Pomodoro will not ring until FastClock starts again."
+msgstr "Alarmes, timers e o Pomodoro não vão tocar até o FastClock abrir de novo."
+
+msgctxt "QuitDialog"
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgctxt "QuitDialog"
+msgid "Quit"
+msgstr "Sair"
+
 msgctxt "RingingDialog"
 msgid "Snooze"
 msgstr "Soneca"

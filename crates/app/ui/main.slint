@@ -386,10 +386,37 @@ component RingingDialog inherits Dialog {
     }
 }
 
+// Asked before Quit (tray, or closing the window without a tray) when an alarm, timer or Pomodoro would be lost.
+component QuitDialog inherits Dialog {
+    callback quit();
+    confirm => { root.quit(); }
+
+    Text {
+        text: @tr("Quit FastClock?");
+        font-size: Family.page-title;
+        font-weight: Family.page-weight;
+        wrap: word-wrap;
+        min-width: 0px;
+    }
+    Text {
+        text: @tr("Alarms, timers and the Pomodoro will not ring until FastClock starts again.");
+        wrap: word-wrap;
+        min-width: 0px;
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: end;
+        Button { text: @tr("Cancel"); clicked => { root.dismiss(); } }
+        Button { text: @tr("Quit"); primary: true; clicked => { root.quit(); } }
+    }
+}
+
 export component Main inherits Window {
     in property <string> version;
     in-out property <bool> settings-open: false;
     in-out property <bool> about-open: false;
+    in-out property <bool> quit-open: false;
+    callback quit-confirmed();
     // The sidebar page; `in-out` so FASTCLOCK_PAGE can open one directly (scripts/ui-snapshot.sh).
     in-out property <int> page: 0;
     in property <[AlarmRow]> alarms;
@@ -492,6 +519,7 @@ export component Main inherits Window {
     }
     // The page gets its keys back (Space) when the last dialog closes.
     changed edit-open => { if !root.edit-open { main-keys.focus(); } }
+    changed quit-open => { if !root.quit-open { main-keys.focus(); } }
     changed settings-open => { if !root.settings-open && !root.about-open { main-keys.focus(); } }
     changed ringing => { if !root.ringing { main-keys.focus(); } }
     changed color-scheme-index => {
@@ -630,6 +658,12 @@ export component Main inherits Window {
             root.settings-open = true;
         }
         open-website => { root.open-website(); }
+    }
+    if root.quit-open: QuitDialog {
+        width: root.width;
+        height: root.height;
+        dismiss => { root.quit-open = false; }
+        quit => { root.quit-confirmed(); }
     }
     if root.ringing: RingingDialog {
         width: root.width;

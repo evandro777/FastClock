@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes crates/app/translations/<lang>/LC_MESSAGES/fastclock.po (bundled by build.rs). Edit the table, run, commit.
 Slint's default gettext context is the component name, so msgctxt is `Main`, `AlarmPage`, `TimerPage`, `StopwatchPage`,
-`PomodoroPage`, `StartPauseReset`, `AlarmDialog`, `RingingDialog`, `SettingsDialog`, `About` (UI) or `Tr` (strings built in Rust)."""
+`PomodoroPage`, `StartPauseReset`, `AlarmDialog`, `RingingDialog`, `QuitDialog`, `SettingsDialog`, `About` (UI) or `Tr` (strings built in Rust)."""
 import os
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "crates", "app", "translations")
@@ -75,6 +75,14 @@ T = [
     ("AlarmDialog", "Weekend", ["Fim de semana"]),
     ("AlarmDialog", "Cancel", ["Cancelar"]),
     ("AlarmDialog", "Save", ["Salvar"]),
+    ("QuitDialog", "Quit FastClock?", ["Sair do FastClock?"]),
+    (
+        "QuitDialog",
+        "Alarms, timers and the Pomodoro will not ring until FastClock starts again.",
+        ["Alarmes, timers e o Pomodoro não vão tocar até o FastClock abrir de novo."],
+    ),
+    ("QuitDialog", "Cancel", ["Cancelar"]),
+    ("QuitDialog", "Quit", ["Sair"]),
     ("RingingDialog", "Snooze", ["Soneca"]),
     ("RingingDialog", "Stop", ["Parar"]),
     ("SettingsDialog", "Preferences", ["Preferências"]),

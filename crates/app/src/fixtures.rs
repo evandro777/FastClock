@@ -89,9 +89,10 @@ pub fn apply(ui: &Main, app: &mut App, mode: usize) {
     app.show(ui, SystemTime::now(), Instant::now());
 }
 
-/// `FASTCLOCK_PAGE=<page>` (0 alarm, 1 timer, 2 stopwatch, 3 pomodoro) or one of `settings`, `about`, `edit`, `ringing`.
+/// `FASTCLOCK_PAGE=<page>` (0 alarm, 1 timer, 2 stopwatch, 3 pomodoro) or one of `settings`, `about`, `edit`, `ringing`, `quit`.
 pub fn open_page(ui: &Main, app: &mut App) {
     match std::env::var("FASTCLOCK_PAGE").as_deref() {
+        Ok("quit") => ui.set_quit_open(true),
         Ok("settings") => ui.set_settings_open(true),
         Ok("about") => ui.set_about_open(true),
         Ok("edit") => app.open_editor(ui, None),

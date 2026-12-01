@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # Add one entry per sidebar page, with the number the app's `page` property uses.
-declare -A PAGES=([alarm]=0 [timer]=1 [stopwatch]=2 [pomodoro]=3 [edit]=edit [edit-existing]=edit-existing [ringing]=ringing [settings]=settings [about]=about)
+declare -A PAGES=([alarm]=0 [timer]=1 [stopwatch]=2 [pomodoro]=3 [edit]=edit [edit-existing]=edit-existing [ringing]=ringing [settings]=settings [about]=about [quit]=quit)
 MODES=${MODES:-"empty single many"}
 OUT=target/ui-snapshots
 mkdir -p "$OUT"
