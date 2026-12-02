@@ -987,7 +987,7 @@ dependencies = [
 
 [[package]]
 name = "fastclock"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "fastclock-core",
  "ksni",
@@ -999,7 +999,7 @@ dependencies = [
 
 [[package]]
 name = "fastclock-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "libc",
  "serde",
