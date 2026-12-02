@@ -1,7 +1,7 @@
 //! Canned data for `scripts/ui-snapshot.sh` (`FASTCLOCK_FIXTURES=empty|single|many`): every page can be rendered with zero,
 //! one or many rows without ringing, saving or touching the real system. Nothing here starts a clock: the timer,
 //! stopwatch and Pomodoro are shown paused.
-use crate::{App, Main};
+use crate::{App, Main, Snoozed};
 use fastclock_core::clock::{Alarm, Countdown, Pomodoro, Stopwatch};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -46,6 +46,35 @@ pub fn apply(ui: &Main, app: &mut App, mode: usize) {
             alarm(22, 0, "Read", 0b110_0000, true),
         ],
     };
+    // Snoozed alarms: none, one, and many (one without a label, one with a label that must be cut).
+    let soon = |m: u64| SystemTime::now() + secs(m * 60);
+    app.snoozed = match mode {
+        0 => vec![],
+        1 => vec![Snoozed {
+            alarm: alarm(7, 30, "Wake up", 0, true),
+            at: soon(9),
+        }],
+        _ => vec![
+            Snoozed {
+                alarm: alarm(6, 30, "Gym", 0, true),
+                at: soon(4),
+            },
+            Snoozed {
+                alarm: alarm(7, 0, "", 0, true),
+                at: soon(9),
+            },
+            Snoozed {
+                alarm: alarm(
+                    8,
+                    15,
+                    "Standup with the whole team about the quarterly planning and the budget",
+                    0,
+                    true,
+                ),
+                at: soon(25),
+            },
+        ],
+    };
     app.timer_total = secs([300, 300, 7200][mode]);
     app.timer = [
         Countdown::Idle,
@@ -86,6 +115,7 @@ pub fn apply(ui: &Main, app: &mut App, mode: usize) {
             .into(),
     );
     app.refresh_alarms(ui);
+    app.refresh_snoozed(ui);
     app.show(ui, SystemTime::now(), Instant::now());
 }
 

@@ -156,6 +156,18 @@ msgid "More"
 msgstr "Mais"
 
 msgctxt "AlarmPage"
+msgid "Snoozed"
+msgstr "Em soneca"
+
+msgctxt "AlarmPage"
+msgid "Rings at {}"
+msgstr "Toca às {}"
+
+msgctxt "AlarmPage"
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgctxt "AlarmPage"
 msgid "No alarms yet. Press New alarm."
 msgstr "Nenhum alarme ainda. Clique em Novo alarme."
 
@@ -266,6 +278,10 @@ msgstr "Sair"
 msgctxt "RingingDialog"
 msgid "Snooze"
 msgstr "Soneca"
+
+msgctxt "RingingDialog"
+msgid "min"
+msgstr "min"
 
 msgctxt "RingingDialog"
 msgid "Stop"

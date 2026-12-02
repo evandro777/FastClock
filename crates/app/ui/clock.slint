@@ -47,6 +47,8 @@ component StepArrow inherits Rectangle {
         border-radius: Family.control-radius;
     }
     fs := FocusScope {
+        // Tab goes number to number; the keyboard steps with Up/Down on the number.
+        focus-on-tab-navigation: false;
         key-pressed(event) => {
             if event.text == Key.Return || event.text == " " {
                 root.clicked();
@@ -77,6 +79,12 @@ export struct AlarmRow {
     // "Mon, Wed", "Weekdays", "Once"...: already translated in Rust (`Tr`).
     days: string,
     enabled: bool,
+}
+
+// An alarm that Snooze put to sleep: its name and the time it rings again (already formatted in Rust).
+export struct SnoozeRow {
+    label: string,
+    at: string,
 }
 
 // The one number on a page that is the page: the clock face is bigger than the family's type scale on purpose.
@@ -191,6 +199,8 @@ export component AlarmPage inherits VerticalLayout {
     callback edit(int);
     callback toggled(int, bool);
     callback delete(int);
+    callback cancel-snooze(int);
+    in property <[SnoozeRow]> snoozed;
     padding: 24px;
     spacing: Family.gap-l;
 
@@ -198,6 +208,24 @@ export component AlarmPage inherits VerticalLayout {
     PageHeader {
         title: root.next != "" ? root.next : @tr("Alarm");
         Button { text: @tr("New alarm"); primary: true; clicked => { root.add(); } }
+    }
+    // Without this a snoozed alarm is invisible: it is not in the list (it already rang) and not in the heading.
+    if root.snoozed.length > 0: VerticalLayout {
+        spacing: Family.gap-s;
+        Text { text: @tr("Snoozed"); color: Family.muted; font-size: Family.caption; }
+        for row[i] in root.snoozed: HorizontalLayout {
+            spacing: Family.gap-l;
+            Text {
+                text: row.label;
+                font-weight: Family.section-weight;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+                min-width: 0px;
+            }
+            Text { text: @tr("Rings at {}", row.at); color: Family.muted; vertical-alignment: center; }
+            Button { text: @tr("Cancel"); clicked => { root.cancel-snooze(i); } }
+        }
     }
     if root.alarms.length == 0: VerticalLayout {
         vertical-stretch: 1;
@@ -298,6 +326,11 @@ export component TimeStepper inherits VerticalLayout {
     in-out property <int> value;
     // 24 for hours, 60 for minutes.
     in property <int> modulus: 60;
+    // 1 while the next digit typed extends the number (after "1" on hours), else it starts a new one.
+    private property <int> typed: 0;
+    // Typing finished this number: the owner moves focus to the next one.
+    callback filled();
+    public function focus-number() { fs.focus(); }
     spacing: Family.gap-s;
     function step(by: int) { root.value = Math.mod(root.value + by + root.modulus, root.modulus); }
     HorizontalLayout {
@@ -308,7 +341,32 @@ export component TimeStepper inherits VerticalLayout {
         // A layout would count the TouchArea as a child, so the wheel area sits beside the digits in a plain Rectangle.
         min-height: digits.preferred-height;
         digits := Glyphs { text: root.value < 10 ? "0" + root.value : "" + root.value; }
+        if fs.has-focus: Rectangle {
+            width: parent.width;
+            height: parent.height;
+            border-width: 2px;
+            border-color: Palette.accent-background;
+            border-radius: Family.control-radius;
+        }
+        // Click the number, then type it: "0" "7" gives 07, and a digit that cannot extend the number starts it over.
+        fs := FocusScope {
+            key-pressed(e) => {
+                if e.text == Key.UpArrow { root.typed = 0; root.step(1); return accept; }
+                if e.text == Key.DownArrow { root.typed = 0; root.step(-1); return accept; }
+                if e.text.character-count == 1 && e.text.is-float() {
+                    let d = Math.round(e.text.to-float());
+                    let joined = root.typed == 1 ? root.value * 10 + d : d;
+                    root.value = joined < root.modulus ? joined : d;
+                    root.typed = root.typed == 0 && root.value * 10 < root.modulus ? 1 : 0;
+                    if root.typed == 0 { root.filled(); }
+                    return accept;
+                }
+                return reject;
+            }
+            changed has-focus => { root.typed = 0; }
+        }
         TouchArea {
+            clicked => { fs.focus(); }
             scroll-event(e) => {
                 if e.delta-y > 0 { root.step(1); } else if e.delta-y < 0 { root.step(-1); }
                 return accept;
@@ -364,11 +422,11 @@ export component TimerPage inherits VerticalLayout {
         HorizontalLayout {
             alignment: center;
             spacing: Family.gap-s;
-            TimeStepper { name: @tr("Hours"); caption: @tr("Hours"); value <=> root.hours; modulus: 100; }
+            TimeStepper { name: @tr("Hours"); caption: @tr("Hours"); value <=> root.hours; modulus: 100; filled => { m.focus-number(); } }
             Colon { }
-            TimeStepper { name: @tr("Minutes"); caption: @tr("Minutes"); value <=> root.minutes; modulus: 60; }
+            m := TimeStepper { name: @tr("Minutes"); caption: @tr("Minutes"); value <=> root.minutes; modulus: 60; filled => { s.focus-number(); } }
             Colon { }
-            TimeStepper { name: @tr("Seconds"); caption: @tr("Seconds"); value <=> root.seconds; modulus: 60; }
+            s := TimeStepper { name: @tr("Seconds"); caption: @tr("Seconds"); value <=> root.seconds; modulus: 60; }
         }
         // Quick choices: they fill the three fields, which can still be changed.
         HorizontalLayout {
@@ -475,6 +533,10 @@ export component DayToggle inherits Rectangle {
     in property <bool> checked;
     callback toggled();
     height: Family.control-height;
+    // Seven equal cells whatever the text: sized by the label, a checked (bold) day would push its neighbours.
+    horizontal-stretch: 1;
+    min-width: 40px;
+    preferred-width: 40px;
     border-radius: Family.control-radius;
     background: root.checked ? Palette.accent-background : Palette.alternate-background;
     border-width: 1px;
@@ -483,6 +545,17 @@ export component DayToggle inherits Rectangle {
     accessible-label: root.label;
     accessible-checked: root.checked;
     accessible-action-default => { root.toggled(); }
+    // The day the arrow keys are on. Drawn outside the toggle, so it shows on a checked (accent) day too.
+    in property <bool> current;
+    if root.current: Rectangle {
+        x: -2px;
+        y: -2px;
+        width: parent.width + 4px;
+        height: parent.height + 4px;
+        border-width: 2px;
+        border-color: Palette.foreground;
+        border-radius: Family.control-radius + 2px;
+    }
     TouchArea { mouse-cursor: pointer; clicked => { root.toggled(); } }
     Text {
         text: root.label;

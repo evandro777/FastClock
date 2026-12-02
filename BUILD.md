@@ -68,6 +68,6 @@ appimage/build.sh             # needs appimagetool on PATH; writes FastClock-<ve
 
 - `language`: `""` follows the system locale; otherwise a code such as `"pt_BR"`. The Language choice in the settings dialog offers `""`, `"en"` and `"pt_BR"`, applies at once and is saved at once.
 - `theme`: `""` follows the system light/dark mode; `"light"` or `"dark"` forces one. Set in the settings dialog (burger button), saved at once.
-- `width`, `height`: the window size, saved when the app exits.
+- `width`, `height`, `x`, `y`, `maximized`: the window size, position and maximized state, saved when the app exits (a maximized window keeps the last normal size and position). The position is ignored on Wayland.
 
 (Edit: document the settings the app adds.)

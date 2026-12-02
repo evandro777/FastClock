@@ -63,6 +63,7 @@ struct App {
     pomodoro_clock: Countdown,
     last_minute: i64,
     snoozed: Vec<Snoozed>,
+    snooze_rows: Rc<VecModel<SnoozeRow>>,
     ring: Option<Ring>,
     next_ring: u64,
     test: Option<sound::Ringer>,
@@ -132,6 +133,34 @@ impl App {
                 .collect()
         };
         self.alarms.set_vec(rows);
+    }
+
+    /// The "Snoozed" list on the Alarm page, soonest first. Call after every change to `self.snoozed`.
+    fn refresh_snoozed(&self, ui: &Main) {
+        let tr = ui.global::<Tr>();
+        let rows: Vec<SnoozeRow> = self
+            .snoozed
+            .iter()
+            .map(|s| {
+                let m = clock::local_minutes(s.at).rem_euclid(1440);
+                SnoozeRow {
+                    label: if s.alarm.label.is_empty() {
+                        tr.invoke_alarm()
+                    } else {
+                        s.alarm.label.as_str().into()
+                    },
+                    at: clock::fmt_time((m / 60) as u8, (m % 60) as u8).into(),
+                }
+            })
+            .collect();
+        self.snooze_rows.set_vec(rows);
+    }
+
+    fn cancel_snooze(&mut self, ui: &Main, i: usize) {
+        if i < self.snoozed.len() {
+            self.snoozed.remove(i);
+            self.refresh_snoozed(ui);
+        }
     }
 
     fn countdown_state(c: &Countdown) -> i32 {
@@ -239,6 +268,7 @@ impl App {
         }
         if let Some(i) = self.snoozed.iter().position(|s| s.at <= now) {
             let s = self.snoozed.remove(i);
+            self.refresh_snoozed(&ui);
             self.start_ring(&ui, Kind::Alarm(s.alarm));
         }
         // A timer that ends while something rings waits (it stays finished) instead of replacing that ring.
@@ -343,12 +373,14 @@ impl App {
         ui.set_ringing(false);
     }
 
-    fn snooze(&mut self, ui: &Main) {
+    fn snooze(&mut self, ui: &Main, min: u32) {
         let Some(alarm) = self.ring.as_ref().and_then(|r| r.alarm.clone()) else {
             return;
         };
-        let at = SystemTime::now() + minutes(self.settings.borrow().snooze_min);
+        let at = SystemTime::now() + minutes(min.clamp(1, 120));
         self.snoozed.push(Snoozed { alarm, at });
+        self.snoozed.sort_by_key(|s| s.at);
+        self.refresh_snoozed(ui);
         self.end_ring(ui);
     }
 
@@ -496,7 +528,11 @@ fn ring_action(ui: &Main, ring_id: u64, key: &str) {
         return;
     }
     match key {
-        "snooze" => app.snooze(ui),
+        // A notification cannot hold a picker, so its button uses the Preferences length.
+        "snooze" => {
+            let min = app.settings.borrow().snooze_min;
+            app.snooze(ui, min);
+        }
         "stop" => app.end_ring(ui),
         _ => {
             drop(app);
@@ -596,6 +632,8 @@ fn main() {
 
     let alarms = Rc::new(VecModel::<AlarmRow>::default());
     ui.set_alarms(alarms.clone().into());
+    let snooze_rows = Rc::new(VecModel::<SnoozeRow>::default());
+    ui.set_snoozed(snooze_rows.clone().into());
     let ticker = slint::Timer::default();
     let tray = (!fixture_run)
         .then(|| {
@@ -624,6 +662,7 @@ fn main() {
         // One minute back: an alarm of the minute the app starts in (autostart at 07:00:05) still rings.
         last_minute: clock::local_minutes(now) - 1,
         snoozed: Vec::new(),
+        snooze_rows,
         ring: None,
         next_ring: 1,
         test: None,
@@ -768,7 +807,12 @@ fn main() {
         let _ = slint::quit_event_loop();
     });
     on!(ui, on_ring_stop, |a, ui| a.end_ring(&ui));
-    on!(ui, on_ring_snooze, |a, ui| a.snooze(&ui));
+    on!(ui, on_ring_snooze, |a, ui, m| a.snooze(&ui, m.clamp(1, 120) as u32));
+    on!(ui, on_cancel_snooze, |a, ui, i| {
+        if let Ok(i) = usize::try_from(i) {
+            a.cancel_snooze(&ui, i);
+        }
+    });
 
     on!(ui, on_pick_sound, |_a, ui| {
         let tr = ui.global::<Tr>();
@@ -874,8 +918,7 @@ fn main() {
 
     {
         let s = settings.borrow();
-        ui.window()
-            .set_size(slint::LogicalSize::new(s.width as f32, s.height as f32));
+        instance::place(ui.window(), (s.width, s.height), s.x.zip(s.y), s.maximized);
     }
     // Closing the window hides it: alarms keep ringing and the tray brings it back. Without a tray there would be no
     // way back to a hidden window, so then it quits.
@@ -900,7 +943,10 @@ fn main() {
     // file shows the window anyway: the notice about it may be lost while the desktop is still starting.
     if !(has_tray && !settings_bad && std::env::args().any(|a| a == "--hidden")) {
         ui.show().unwrap();
-        center(&ui);
+        instance::activate_when_mapped(&ui);
+        if settings.borrow().x.is_none() {
+            center(&ui);
+        }
     }
     // Not `ui.run()`: that ends when the window is hidden, and the alarms would die with it.
     slint::run_event_loop_until_quit().unwrap();
@@ -923,7 +969,7 @@ fn to_front(ui: &Main) {
     });
 }
 
-/// Centers the window on its monitor at start; the position is not saved, so the window manager would pick one.
+/// Centers the window on its monitor on the first start, when no position is saved yet.
 /// A no-op where the compositor owns placement (Wayland).
 fn center(ui: &Main) {
     use slint::winit_030::WinitWindowAccessor;
@@ -939,10 +985,11 @@ fn center(ui: &Main) {
 }
 
 fn save_size(ui: &Main, settings: &RefCell<Settings>, persist: bool) {
-    let size = ui.window().size().to_logical(ui.window().scale_factor());
     let mut settings = settings.borrow_mut();
-    settings.width = size.width.round() as u32;
-    settings.height = size.height.round() as u32;
+    settings.maximized = ui.window().is_maximized();
+    if let Some((w, h, x, y)) = instance::normal_geometry(ui.window()) {
+        (settings.width, settings.height, settings.x, settings.y) = (w, h, Some(x), Some(y));
+    }
     settings.theme = theme_name(ui.get_color_scheme_index()).into();
     if persist {
         settings.save();

@@ -21,6 +21,10 @@ pub struct Settings {
     pub theme: String,
     pub width: u32,
     pub height: u32,
+    /// Top-left of the normal (not maximized) window; `None` lets the window manager choose.
+    pub x: Option<i32>,
+    pub y: Option<i32>,
+    pub maximized: bool,
     pub alarms: Vec<Alarm>,
     /// Path of the alarm sound; "" is the built-in bell.
     pub sound: String,
@@ -39,6 +43,9 @@ impl Default for Settings {
             theme: String::new(),
             width: 600,
             height: 450,
+            x: None,
+            y: None,
+            maximized: false,
             alarms: Vec::new(),
             sound: String::new(),
             snooze_min: 5,
@@ -137,6 +144,9 @@ mod tests {
             theme: "dark".into(),
             width: 700,
             height: 500,
+            x: None,
+            y: None,
+            maximized: false,
             alarms: vec![Alarm {
                 hour: 6,
                 minute: 45,

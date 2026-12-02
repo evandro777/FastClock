@@ -15,7 +15,8 @@ Page: <https://evandro777.github.io/FastClock/>
 
 ## Features
 
-- **Alarm:** any number of alarms, each with a time, an optional label and the weekdays it repeats on (no day picked rings once, then switches itself off). Alarms ring a sound that loops until you press **Stop** or **Snooze** (5 minutes by default, changeable), or for 5 minutes at most. An alarm still rings if the computer was asleep for up to 3 hours when it was due.
+- **Setting a time** (alarm and timer): use the arrows or the mouse wheel, or click a number and type it (`0` `7`), or press Up/Down. A finished number moves on to the next one, and Tab goes from number to number. In the alarm editor the week is one Tab stop: Left/Right pick a day, Space turns it on or off.
+- **Alarm:** any number of alarms, each with a time, an optional label and the weekdays it repeats on (no day picked rings once, then switches itself off). Alarms ring a sound that loops until you press **Stop** or **Snooze** (the length starts at the default in Preferences, 5 minutes, and can be changed in the ringing window; the notification's button uses the default), or for 5 minutes at most. Snoozed alarms are listed above the alarms, with the time they ring again and a **Cancel** button. An alarm still rings if the computer was asleep for up to 3 hours when it was due.
 - **Timer:** hours, minutes and seconds; pause, resume and reset. It keeps counting through a suspend and rings on time when the machine wakes.
 - **Stopwatch:** start, pause, resume and reset, to a tenth of a second.
 - **Pomodoro:** 25 minutes of work and a 5-minute break, four rounds, the fourth break being 15 minutes. A phase end plays the sound once and notifies you; the next phase waits for you to press Start. **Skip** moves to the next phase. The lengths can be changed in `settings.toml` (`work_min`, `short_min`, `long_min`).

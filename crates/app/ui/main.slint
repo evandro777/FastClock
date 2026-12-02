@@ -1,10 +1,10 @@
 import { Button, ComboBox, LineEdit, Palette, ScrollView, SpinBox, Switch } from "std-widgets.slint";
-import { AlarmPage, AlarmRow, DayToggle, Digits, PomodoroPage, StopwatchPage, TimeStepper, TimerPage } from "clock.slint";
+import { AlarmPage, AlarmRow, DayToggle, Digits, PomodoroPage, SnoozeRow, StopwatchPage, TimeStepper, TimerPage } from "clock.slint";
 import { Family } from "family.slint";
 import { AboutCard, PrefRow } from "about.slint";
 import { Icon, IconButton, MenuButton } from "controls.slint";
 
-export { AlarmRow, Digits }
+export { AlarmRow, Digits, SnoozeRow }
 
 // Strings built in Rust go through this global (never `format!` user-visible text in Rust).
 export global Tr {
@@ -294,21 +294,32 @@ component AlarmDialog inherits Dialog {
     HorizontalLayout {
         alignment: center;
         spacing: Family.gap-m;
-        TimeStepper { name: @tr("hour"); value <=> root.hour; modulus: 24; }
+        TimeStepper { name: @tr("hour"); value <=> root.hour; modulus: 24; filled => { m.focus-number(); } }
         Text { text: ":"; font-size: 56px; font-weight: Family.section-weight; vertical-alignment: center; }
-        TimeStepper { name: @tr("minute"); value <=> root.minute; modulus: 60; }
+        m := TimeStepper { name: @tr("minute"); value <=> root.minute; modulus: 60; }
     }
     LineEdit {
         placeholder-text: @tr("Label (optional)");
         text <=> root.label;
         accepted => { root.save(); }
     }
-    HorizontalLayout {
-        spacing: Family.gap-s;
-        for d[i] in 7: DayToggle {
-            label: Tr.day(i);
-            checked: root.days[i];
-            toggled => { root.days[i] = !root.days[i]; }
+    // One Tab stop for the whole week: Left/Right pick a day, Space turns it on or off.
+    days-keys := FocusScope {
+        property <int> cursor: 0;
+        key-pressed(e) => {
+            if e.text == Key.LeftArrow { self.cursor = Math.max(self.cursor - 1, 0); return accept; }
+            if e.text == Key.RightArrow { self.cursor = Math.min(self.cursor + 1, 6); return accept; }
+            if e.text == " " { root.days[self.cursor] = !root.days[self.cursor]; return accept; }
+            return reject;
+        }
+        HorizontalLayout {
+            spacing: Family.gap-s;
+            for d[i] in 7: DayToggle {
+                label: Tr.day(i);
+                checked: root.days[i];
+                current: days-keys.has-focus && days-keys.cursor == i;
+                toggled => { days-keys.cursor = i; root.days[i] = !root.days[i]; }
+            }
         }
     }
     HorizontalLayout {
@@ -347,7 +358,9 @@ component RingingDialog inherits Dialog {
     in property <string> title;
     in property <string> body;
     in property <bool> can-snooze;
-    callback snooze();
+    // How long Snooze sleeps; starts at the Preferences value.
+    in-out property <int> minutes: 5;
+    callback snooze(int);
     callback stop();
     scrim: #000000d0;
     edge: Family.warning;
@@ -378,10 +391,17 @@ component RingingDialog inherits Dialog {
         wrap: word-wrap;
         min-width: 0px;
     }
+    // On its own line: beside the two buttons the row is wider than the card.
+    if root.can-snooze: HorizontalLayout {
+        spacing: Family.gap-m;
+        alignment: center;
+        SpinBox { width: 100px; minimum: 1; maximum: 120; value <=> root.minutes; }
+        Text { text: @tr("min"); color: Family.muted; vertical-alignment: center; }
+    }
     HorizontalLayout {
         spacing: Family.gap-l;
         alignment: center;
-        if root.can-snooze: Button { text: @tr("Snooze"); min-width: 112px; min-height: 44px; clicked => { root.snooze(); } }
+        if root.can-snooze: Button { text: @tr("Snooze"); min-width: 112px; min-height: 44px; clicked => { root.snooze(root.minutes); } }
         Button { text: @tr("Stop"); primary: true; min-width: 112px; min-height: 44px; clicked => { root.stop(); } }
     }
 }
@@ -421,6 +441,8 @@ export component Main inherits Window {
     in-out property <int> page: 0;
     in property <[AlarmRow]> alarms;
     in property <string> next-alarm;
+    in property <[SnoozeRow]> snoozed;
+    callback cancel-snooze(int);
     // Not empty while a timer or Pomodoro runs: the window title.
     in property <string> clock-title;
     // 0 idle, 1 running, 2 paused, for the timer, stopwatch and Pomodoro.
@@ -479,7 +501,7 @@ export component Main inherits Window {
     callback pomo-reset();
     callback pomo-skip();
     callback ring-stop();
-    callback ring-snooze();
+    callback ring-snooze(int);
     callback pick-sound();
     callback reset-sound();
     callback test-sound();
@@ -574,6 +596,8 @@ export component Main inherits Window {
             if root.page == 0: AlarmPage {
                 alarms: root.alarms;
                 next: root.next-alarm;
+                snoozed: root.snoozed;
+                cancel-snooze(i) => { root.cancel-snooze(i); }
                 add => { root.alarm-add(); }
                 edit(i) => { root.alarm-edit(i); }
                 toggled(i, on) => { root.alarm-toggled(i, on); }
@@ -671,7 +695,8 @@ export component Main inherits Window {
         title: root.ring-title;
         body: root.ring-body;
         can-snooze: root.ring-can-snooze;
+        minutes: root.snooze-min;
         stop => { root.ring-stop(); }
-        snooze => { root.ring-snooze(); }
+        snooze(m) => { root.ring-snooze(m); }
     }
 }
