@@ -5,6 +5,7 @@ use fastclock_core::{
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::{
     cell::RefCell,
+    collections::VecDeque,
     path::Path,
     rc::Rc,
     time::{Duration, Instant, SystemTime},
@@ -63,6 +64,7 @@ struct App {
     pomodoro_clock: Countdown,
     last_minute: i64,
     snoozed: Vec<Snoozed>,
+    pending_alarms: VecDeque<Alarm>,
     snooze_rows: Rc<VecModel<SnoozeRow>>,
     ring: Option<Ring>,
     next_ring: u64,
@@ -246,25 +248,13 @@ impl App {
         let minute = clock::local_minutes(now);
         if minute != self.last_minute && !clock::is_replay(self.last_minute, minute) {
             let prev = std::mem::replace(&mut self.last_minute, minute);
-            let mut fired = None;
-            let mut once_done = false;
-            for a in self.settings.borrow_mut().alarms.iter_mut() {
-                if clock::due(a, prev, minute) {
-                    fired.get_or_insert_with(|| a.clone());
-                    // A one-time alarm switches itself off, so it does not ring again next week.
-                    if a.days == 0 {
-                        a.enabled = false;
-                        once_done = true;
-                    }
-                }
-            }
-            if once_done {
+            let fired = clock::take_due(&mut self.settings.borrow_mut().alarms, prev, minute);
+            if fired.iter().any(|a| a.days == 0) {
                 self.save();
                 self.refresh_alarms(&ui);
             }
-            if let Some(a) = fired {
-                self.start_ring(&ui, Kind::Alarm(a));
-            }
+            self.pending_alarms.extend(fired);
+            self.start_pending_alarm(&ui);
         }
         if let Some(i) = self.snoozed.iter().position(|s| s.at <= now) {
             let s = self.snoozed.remove(i);
@@ -302,7 +292,7 @@ impl App {
     }
 
     fn start_ring(&mut self, ui: &Main, kind: Kind) {
-        self.end_ring(ui);
+        self.clear_ring(ui, true);
         let tr = ui.global::<Tr>();
         let (title, body, alarm): (slint::SharedString, slint::SharedString, _) = match kind {
             Kind::Alarm(a) => {
@@ -364,13 +354,29 @@ impl App {
     }
 
     fn end_ring(&mut self, ui: &Main) {
+        self.clear_ring(ui, false);
+        self.start_pending_alarm(ui);
+    }
+
+    fn clear_ring(&mut self, ui: &Main, preserve_alarm: bool) {
         if let Some(r) = self.ring.take() {
+            if preserve_alarm && let Some(alarm) = r.alarm.clone() {
+                self.pending_alarms.push_front(alarm);
+            }
             r.ringer.stop();
             if let Some(id) = r.notification {
                 std::thread::spawn(move || notify::close(id));
             }
         }
         ui.set_ringing(false);
+    }
+
+    fn start_pending_alarm(&mut self, ui: &Main) {
+        if self.ring.is_none()
+            && let Some(alarm) = self.pending_alarms.pop_front()
+        {
+            self.start_ring(ui, Kind::Alarm(alarm));
+        }
     }
 
     fn snooze(&mut self, ui: &Main, min: u32) {
@@ -662,6 +668,7 @@ fn main() {
         // One minute back: an alarm of the minute the app starts in (autostart at 07:00:05) still rings.
         last_minute: clock::local_minutes(now) - 1,
         snoozed: Vec::new(),
+        pending_alarms: VecDeque::new(),
         snooze_rows,
         ring: None,
         next_ring: 1,

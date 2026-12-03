@@ -77,6 +77,23 @@ pub fn due(alarm: &Alarm, prev: i64, now: i64) -> bool {
     })
 }
 
+/// Returns every alarm that became due in this tick window and disables the one-time alarms.
+pub fn take_due(alarms: &mut [Alarm], prev: i64, now: i64) -> Vec<Alarm> {
+    alarms
+        .iter_mut()
+        .filter_map(|alarm| {
+            if !due(alarm, prev, now) {
+                return None;
+            }
+            let fired = alarm.clone();
+            if alarm.days == 0 {
+                alarm.enabled = false;
+            }
+            Some(fired)
+        })
+        .collect()
+}
+
 /// Minutes from `now` until the first enabled alarm rings (the current minute does not count: it is ringing or
 /// rang already), or `None` when no alarm is on.
 pub fn next_ring(alarms: &[Alarm], now: i64) -> Option<i64> {
@@ -336,6 +353,16 @@ mod tests {
             ..alarm(7, 30, 0)
         };
         assert!(!due(&a, MON + 7 * 60 + 29, MON + 7 * 60 + 30));
+    }
+
+    #[test]
+    fn every_alarm_due_in_one_tick_is_returned_and_once_alarms_are_disabled() {
+        let at = MON + 7 * 60 + 30;
+        let mut alarms = [alarm(7, 30, 0), alarm(7, 30, 0b0000001)];
+        let fired = take_due(&mut alarms, at - 1, at);
+        assert_eq!(fired.len(), 2);
+        assert!(!alarms[0].enabled, "the one-time alarm is turned off");
+        assert!(alarms[1].enabled, "the repeating alarm stays enabled");
     }
 
     #[test]
